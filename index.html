@@ -1,0 +1,1041 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>360° Scenario Builder — Branching + Consequences (Author Images)</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box}
+    body{font-family:'Segoe UI',sans-serif;background:linear-gradient(135deg,#0f0f23,#1a1a2e 50%,#16213e);color:#fff;height:100vh;overflow:hidden}
+    .main-container{display:flex;height:100vh}
+    .sidebar{width:400px;background:rgba(255,255,255,.05);backdrop-filter:blur(10px);border-right:1px solid rgba(255,255,255,.1);padding:20px;overflow-y:auto}
+    .canvas-container{flex:1;position:relative;overflow:hidden}
+    .flow-canvas{width:100%;height:100%;position:relative;background:
+      radial-gradient(circle at 25% 25%,rgba(120,119,198,.1) 0%,transparent 50%),
+      radial-gradient(circle at 75% 75%,rgba(255,119,198,.1) 0%,transparent 50%);cursor:grab}
+    .grid-overlay{position:absolute;inset:0;opacity:.1;background-image:
+      linear-gradient(rgba(255,255,255,.1) 1px,transparent 1px),
+      linear-gradient(90deg,rgba(255,255,255,.1) 1px,transparent 1px);
+      background-size:50px 50px;pointer-events:none}
+    .legend{position:absolute;right:12px;top:12px;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:8px 10px;font-size:11px;z-index:5}
+    .legend div{display:flex;align-items:center;gap:8px;margin:3px 0}
+    .line-chip{width:26px;height:0;border-top:3px solid #aaa}
+    .line-chip.purple-dash{border-top:3px dashed #a78bfa}
+    .line-chip.green{border-top:3px solid #7ad17a}
+    .line-chip.red{border-top:3px solid #ff7a7a}
+    .line-chip.red-dot{border-top:3px dotted #ff7a7a}
+
+    .flow-node{position:absolute;min-width:230px;min-height:148px;background:linear-gradient(145deg,rgba(255,255,255,.1),rgba(255,255,255,.05));border:2px solid rgba(255,255,255,.2);border-radius:16px;padding:16px;cursor:move;backdrop-filter:blur(10px);transition:.2s;box-shadow:0 8px 32px rgba(0,0,0,.3)}
+    .flow-node:hover{border-color:rgba(120,119,198,.8);transform:translateY(-2px)}
+    .flow-node.selected{border-color:#7877c6;box-shadow:0 0 0 3px rgba(120,119,198,.3)}
+    .video-node{border-color:rgba(76,175,80,.6)}
+    .choice-node{border-color:rgba(255,193,7,.6)}
+    .end-node{border-color:rgba(244,67,54,.6)}
+    .node-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+    .node-icon{font-size:22px;margin-right:8px}
+    .node-title{font-weight:bold;font-size:14px}
+    .node-id{font-size:10px;color:rgba(255,255,255,.5)}
+    .node-content{font-size:12px;color:rgba(255,255,255,.85);line-height:1.4;margin-bottom:8px}
+    .cue-point{background:rgba(255,193,7,.18);padding:6px 8px;margin:4px 0;border-radius:6px;font-size:11px}
+    .cue-point.linked{background:rgba(76,175,80,.18)}
+    .connection-point{position:absolute;width:12px;height:12px;background:#7877c6;border-radius:50%;border:2px solid #fff;cursor:pointer;transition:.15s}
+    .connection-point.output{right:-6px;top:50%;transform:translateY(-50%)}
+    .connection-point.input{left:-6px;top:50%;transform:translateY(-50%)}
+    .connection-point.disabled{opacity:.3;cursor:not-allowed}
+    .connection-line{position:absolute;pointer-events:none;z-index:1}
+    .connection-path{fill:none;stroke:rgba(120,119,198,.6);stroke-width:3;filter:drop-shadow(0 0 6px rgba(120,119,198,.3))}
+    .connection-path.green{stroke:#7ad17a}
+    .connection-path.red{stroke:#ff7a7a}
+    .connection-path.purple{stroke:#a78bfa;stroke-dasharray:8 6}
+    .connection-path.red-dot{stroke:#ff7a7a;stroke-dasharray:3 6}
+    .connection-label{position:absolute;background:rgba(0,0,0,.8);padding:4px 8px;border-radius:12px;font-size:11px;pointer-events:none;z-index:2}
+    .add-node-btn{position:absolute;bottom:30px;right:30px;width:60px;height:60px;border-radius:50%;background:linear-gradient(145deg,#7877c6,#6366b5);border:none;color:#fff;font-size:24px;cursor:pointer;box-shadow:0 8px 32px rgba(120,119,198,.4)}
+    .toolbar{display:flex;gap:10px;margin-bottom:20px;flex-wrap:wrap}
+    .tool-btn{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);border-radius:6px;padding:8px 12px;color:#fff;cursor:pointer;font-size:12px}
+    .tool-btn.active{background:#7877c6;border-color:#7877c6}
+    .tool-btn:disabled{opacity:.5;cursor:not-allowed;background:rgba(244,67,54,.2);border-color:rgba(244,67,54,.5)}
+    .property-group{background:rgba(255,255,255,.05);border-radius:8px;padding:15px;margin-bottom:15px}
+    .property-group label{display:block;margin-bottom:8px;font-size:12px;color:rgba(255,255,255,.8)}
+    .property-group input,.property-group textarea,.property-group select{width:100%;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);border-radius:6px;padding:8px;color:#fff;font-size:12px}
+    .node-list{max-height:200px;overflow-y:auto}
+    .node-list-item{background:rgba(255,255,255,.05);border-radius:6px;padding:8px;margin-bottom:8px;cursor:pointer;font-size:12px}
+    .node-list-item.selected{background:rgba(120,119,198,.35)}
+    .validation-modal,.player-modal,.progress-modal{position:fixed;inset:0;background:rgba(0,0,0,.8);display:none;align-items:center;justify-content:center;z-index:1000}
+    .validation-content,.player-content,.progress-content{background:#1a1a2e;border-radius:16px;padding:24px;max-width:860px;max-height:88vh;overflow:auto}
+    .validation-error{background:rgba(244,67,54,.18);border:1px solid rgba(244,67,54,.5);padding:12px;margin:8px 0;border-radius:8px;font-size:12px}
+    .asset-row{display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,.05);border-radius:6px;padding:8px;margin:4px 0;font-size:11px}
+    .badge{display:inline-block;border-radius:999px;padding:2px 8px;font-size:10px;background:rgba(120,119,198,.3)}
+    .start-badge{font-size:10px;color:#90ee90;margin-left:6px}
+    .player-video{width:100%;max-height:60vh;background:#000;border-radius:12px}
+    .choice-overlay{margin-top:12px;display:none;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.2);padding:12px;border-radius:12px}
+    .choice-option{display:inline-block;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);padding:8px 12px;margin:6px;border-radius:10px;cursor:pointer}
+    .progress-bar{height:10px;background:#333;border-radius:999px;overflow:hidden}
+    .progress-bar > div{height:100%;width:0;background:#7877c6}
+    .qa-images{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+    .qa-images img{width:100px;height:75px;object-fit:cover;border-radius:8px;border:1px solid rgba(255,255,255,.25)}
+    .tiny{font-size:10px;opacity:.7}
+    .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+    .chip{font-size:10px;padding:2px 6px;border-radius:999px;background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.15)}
+  </style>
+</head>
+<body>
+  <div class="main-container">
+    <div class="sidebar">
+      <h2>🎬 360° Scenario Builder</h2>
+
+      <div class="toolbar">
+        <button class="tool-btn active" data-tool="select">✋ Select</button>
+        <button class="tool-btn" data-tool="connect">🔗 Connect</button>
+      </div>
+
+      <div class="property-group">
+        <h3>Project</h3>
+        <label>Title</label>
+        <input id="project-title" value="My Scenario" onchange="updateProjectTitle(this.value)"/>
+        <label>Start Node (must be 🎥 Video)</label>
+        <select id="start-node-select" onchange="updateStartNode(this.value)">
+          <option value="">Select start node...</option>
+        </select>
+        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+          <button class="tool-btn" onclick="openPlayer()">▶️ Player Preview</button>
+          <button class="tool-btn" onclick="saveProject()">💾 Save</button>
+          <button class="tool-btn" onclick="loadProject()">📁 Load</button>
+        </div>
+      </div>
+
+      <div class="property-group">
+        <h3>Add Nodes</h3>
+        <button class="tool-btn" onclick="addVideoNode()" style="width:100%;margin-bottom:8px">🎥 Video</button>
+        <button class="tool-btn" onclick="addChoiceNode()" style="width:100%;margin-bottom:8px">❓ Question</button>
+        <button class="tool-btn" onclick="addEndNode()" style="width:100%">🏁 End</button>
+      </div>
+
+      <div class="property-group">
+        <h3>Assets</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+          <input type="file" id="asset-picker-video" style="display:none" accept="video/mp4" multiple onchange="handleVideoFiles(this.files)"/>
+          <button class="tool-btn" onclick="document.getElementById('asset-picker-video').click()">+ Add MP4(s)</button>
+          <input type="file" id="asset-picker-image" style="display:none" accept="image/jpeg" multiple onchange="handleImageFiles(this.files)"/>
+          <button class="tool-btn" onclick="document.getElementById('asset-picker-image').click()">+ Add JPEG(s)</button>
+        </div>
+        <div style="font-size:11px;color:rgba(255,255,255,.85);margin:6px 0">Videos</div>
+        <div id="asset-list-video"></div>
+        <div style="font-size:11px;color:rgba(255,255,255,.85);margin:10px 0 6px">Images (for Questions)</div>
+        <div id="asset-list-image"></div>
+        <div style="margin-top:8px;font-size:11px;color:rgba(255,255,255,.7)">
+          Files are exported as-is (no recompression) inside <code>assets/</code>.
+        </div>
+      </div>
+
+      <div class="property-group">
+        <h3>Node Properties</h3>
+        <div id="node-properties"><p style="opacity:.6;font-size:12px">Select a node to edit</p></div>
+      </div>
+
+      <div class="property-group">
+        <h3>Flow</h3>
+        <div class="node-list" id="node-list"></div>
+      </div>
+
+      <div class="property-group">
+        <h3>Export</h3>
+        <button id="export-btn" class="tool-btn" style="width:100%;margin-bottom:8px" onclick="validateAndExport()">📦 Export ZIP</button>
+        <button class="tool-btn" style="width:100%" onclick="debugProject()">🔍 Debug</button>
+        <div id="export-hint" style="margin-top:8px;font-size:11px;color:rgba(255,255,255,.7)"></div>
+      </div>
+    </div>
+
+    <div class="canvas-container">
+      <div class="flow-canvas" id="flowCanvas">
+        <div class="grid-overlay"></div>
+        <div class="legend">
+          <div><span class="line-chip purple-dash"></span> Video → Question (cue)</div>
+          <div><span class="line-chip green"></span> Question (correct) → Next</div>
+          <div><span class="line-chip red"></span> Question (incorrect) → Consequence</div>
+          <div><span class="line-chip red-dot"></span> Consequence → return to Question</div>
+        </div>
+      </div>
+      <button class="add-node-btn" onclick="addQuickNode()">+</button>
+    </div>
+  </div>
+
+  <!-- Validation Modal -->
+  <div class="validation-modal" id="validationModal">
+    <div class="validation-content">
+      <h2 style="color:#f44336;margin-bottom:12px">⚠️ Validation Errors</h2>
+      <div id="validation-errors"></div>
+      <div style="text-align:center;margin-top:16px">
+        <button class="tool-btn" onclick="closeValidationModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Player Preview Modal -->
+  <div class="player-modal" id="playerModal">
+    <div class="player-content">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <h3 id="playerTitle">Player Preview</h3>
+        <button class="tool-btn" onclick="closePlayer()">Close</button>
+      </div>
+      <video id="playerVideo" class="player-video" controls playsinline></video>
+      <div id="playerInfo" style="margin-top:6px;font-size:12px;color:rgba(255,255,255,.75)"></div>
+      <div id="choiceOverlay" class="choice-overlay"></div>
+    </div>
+  </div>
+
+  <!-- Progress Modal -->
+  <div class="progress-modal" id="progressModal">
+    <div class="progress-content">
+      <h3>Packaging ZIP…</h3>
+      <div class="progress-bar" style="margin:12px 0"><div id="progressFill"></div></div>
+      <div id="progressText" style="font-size:12px;opacity:.8">Starting…</div>
+    </div>
+  </div>
+
+  <!-- Hidden project loader -->
+  <input type="file" id="project-loader" accept=".flow" style="display:none" onchange="handleProjectLoad(event)"/>
+
+  <script>
+    // ---------- Utilities ----------
+    const KB=1024, MB=1024*KB, GB=1024*MB;
+
+    function generateId(prefix='id'){
+      return prefix+'_'+Math.random().toString(36).slice(2,8)+Date.now().toString(36);
+    }
+
+    function sanitizeFilename(name){
+      const cleaned = name.replace(/[\\/:"*?<>|]+/g,'').replace(/\s+/g,'_');
+      return cleaned || ('file_'+Date.now());
+    }
+
+    function fmtBytes(b){
+      if(b>=GB) return (b/GB).toFixed(2)+' GB';
+      if(b>=MB) return (b/MB).toFixed(1)+' MB';
+      if(b>=KB) return (b/KB).toFixed(0)+' KB';
+      return b+' B';
+    }
+
+    // ---------- Project State ----------
+    let project = {
+      schemaVersion:"2.1",
+      scenarioId: generateId('scenario'),
+      title:"My Scenario",
+      startNodeId:null,
+      nodes:[],
+      edges:[], // ONLY for correct options → next node
+      videoAssets:[], // {id, filename, mime:'video/mp4', size, file:Blob, objectURL}
+      imageAssets:[]  // {id, filename, mime:'image/jpeg', size, file:Blob, objectURL}
+    };
+
+    let selectedNode=null, currentTool='select', isDragging=false, dragOffset={x:0,y:0}, connectingFrom=null, connectingViaOption=null;
+
+    // ---------- Init ----------
+    window.addEventListener('load',()=>{
+      const start = addVideoNode(120,100,"Intro Video");
+      project.startNodeId = start.id;
+      const q = addChoiceNode(460,120,"Intro Question");
+      start.cuePoints.push({id:generateId('cue'), tSeconds:5, choiceNodeId:q.id});
+      updateStartNodeSelect();
+      updateDisplay();
+
+      document.querySelectorAll('[data-tool]').forEach(btn=>{
+        btn.addEventListener('click',function(){
+          document.querySelectorAll('[data-tool]').forEach(b=>b.classList.remove('active'));
+          this.classList.add('active'); currentTool=this.dataset.tool;
+          if(currentTool!=='connect'){ connectingFrom=null; connectingViaOption=null; document.querySelectorAll('.connection-point').forEach(p=>p.style.background='#7877c6'); }
+        });
+      });
+
+      document.getElementById('flowCanvas').addEventListener('click',e=>{
+        if(e.target.id==='flowCanvas' || e.target.classList.contains('grid-overlay')){
+          document.querySelectorAll('.flow-node.selected').forEach(el=>el.classList.remove('selected'));
+          selectedNode=null; updateNodeProperties(); updateNodeList();
+        }
+      });
+
+      setInterval(()=>{
+        const errs=validateProject();
+        const btn=document.getElementById('export-btn');
+        if(errs.length){ btn.disabled=true; btn.textContent=`❌ Export (${errs.length} errors)`; }
+        else{ btn.disabled=false; btn.textContent='📦 Export ZIP'; }
+      },900);
+    });
+
+    // ---------- Nodes ----------
+    function addVideoNode(x=300,y=200,title="New Video"){
+      const node = { id:generateId('video'), type:'video', x,y, title, assetId:null, duration:30, cuePoints:[] };
+      project.nodes.push(node); createNodeElement(node); updateAllLists(); return node;
+    }
+    function addChoiceNode(x=520,y=260,title="Question"){
+      const node = {
+        id:generateId('choice'),
+        type:'choice',
+        x,y,
+        title,
+        question:"Describe your assessment and choose the next step.",
+        images:[], // list of image assetIds (author-attached JPEGs)
+        options:[
+          {id:generateId('option'), label:'Option 1', isCorrect:false, consequenceVideoId:null, spatial:{yaw:-30,pitch:0}},
+          {id:generateId('option'), label:'Option 2', isCorrect:true,  consequenceVideoId:null, spatial:{yaw:30,pitch:0}}
+        ]
+      };
+      project.nodes.push(node); createNodeElement(node); updateAllLists(); return node;
+    }
+    function addEndNode(x=700,y=360,title="End"){
+      const node = { id:generateId('end'), type:'end', x,y, title, outcomeTag:'completed' };
+      project.nodes.push(node); createNodeElement(node); updateAllLists(); return node;
+    }
+    function addQuickNode(){
+      const types=['video','choice','end']; const t=types[Math.floor(Math.random()*types.length)];
+      if(t==='video') addVideoNode(200+Math.random()*400,150+Math.random()*260,"Video");
+      else if(t==='choice') addChoiceNode(200+Math.random()*400,150+Math.random()*260,"Question");
+      else addEndNode(200+Math.random()*400,150+Math.random()*260,"End");
+    }
+
+    // ---------- Canvas Node Elements ----------
+    function createNodeElement(node){
+      const canvas=document.getElementById('flowCanvas');
+      const nodeEl=document.createElement('div');
+      nodeEl.className=`flow-node ${node.type}-node`;
+      nodeEl.style.left=node.x+'px'; nodeEl.style.top=node.y+'px';
+      nodeEl.dataset.nodeId=node.id;
+
+      const icons={video:'🎥',choice:'❓',end:'🏁'}; const icon=icons[node.type];
+
+      let contentHtml='';
+      if(node.type==='video'){
+        const asset = project.videoAssets.find(a=>a.id===node.assetId);
+        const assetLabel = asset ? `${asset.filename} • ${fmtBytes(asset.size)}` : 'No asset';
+        contentHtml += `<div class="node-content">${assetLabel} (${node.duration||0}s)</div>`;
+        contentHtml += `<div>${node.cuePoints.map(cp=>{
+          const choice=project.nodes.find(n=>n.id===cp.choiceNodeId);
+          const status = cp.choiceNodeId?'linked':'unlinked';
+          return `<div class="cue-point ${status}">${cp.tSeconds}s → ${choice?choice.title:'Unlinked'}</div>`;
+        }).join('')}</div>`;
+      } else if(node.type==='choice'){
+        const mapped = new Set(project.edges.filter(e=>e.fromNodeId===node.id).map(e=>e.viaOptionId));
+        contentHtml += `<div class="node-content">${node.question}</div>
+          <div class="chips">
+            ${node.images.map(id=>{
+              const img=project.imageAssets.find(a=>a.id===id); return img?`<span class="chip">🖼️ ${img.filename}</span>`:''}).join('')}
+          </div>
+          <div style="font-size:10px;opacity:.85;margin-top:6px">
+            ${node.options.map(o=>{
+              const ok = o.isCorrect ? (mapped.has(o.id)?'✅':'⚠️') : '❌';
+              const cons = !o.isCorrect ? (o.consequenceVideoId ? '🎥 consequence' : '⚠️ no consequence') : '→ correct';
+              return `${ok} ${o.label} <span class="tiny">(${cons})</span>`;
+            }).join('<br/>')}
+          </div>`;
+      } else {
+        contentHtml += `<div class="node-content">Outcome: ${node.outcomeTag||'completed'}</div>`;
+      }
+
+      const startBadge = project.startNodeId===node.id ? `<span class="start-badge">START</span>`:'';
+      nodeEl.innerHTML=`
+        <div class="node-header">
+          <div><span class="node-icon">${icon}</span> <span class="node-title">${node.title}</span>${startBadge}</div>
+          <div class="node-id">${node.id.slice(0,10)}…</div>
+        </div>
+        ${contentHtml}
+        <div class="connection-point input"></div>
+        <div class="connection-point output ${node.type==='video'?'disabled':''}"></div>
+      `;
+
+      nodeEl.addEventListener('mousedown',startDrag);
+      nodeEl.addEventListener('click',selectNode);
+
+      const out=nodeEl.querySelector('.connection-point.output'), inp=nodeEl.querySelector('.connection-point.input');
+      if(out && !out.classList.contains('disabled')) out.addEventListener('click',handleConnectionClick);
+      if(inp) inp.addEventListener('click',handleConnectionClick);
+
+      canvas.appendChild(nodeEl);
+    }
+
+    function startDrag(e){
+      if(currentTool!=='select') return;
+      e.stopPropagation(); isDragging=true;
+      const nodeEl=e.target.closest('.flow-node'); const r=nodeEl.getBoundingClientRect();
+      dragOffset.x=e.clientX-r.left; dragOffset.y=e.clientY-r.top;
+      document.addEventListener('mousemove',dragNode); document.addEventListener('mouseup',stopDrag);
+      document.querySelectorAll('.flow-node.selected').forEach(el=>el.classList.remove('selected'));
+      nodeEl.classList.add('selected');
+      selectedNode=project.nodes.find(n=>n.id===nodeEl.dataset.nodeId);
+      updateNodeProperties(); updateNodeList();
+    }
+    function dragNode(e){
+      if(!isDragging) return;
+      const canvas=document.getElementById('flowCanvas'); const cr=canvas.getBoundingClientRect();
+      const x=Math.max(0,e.clientX-cr.left-dragOffset.x); const y=Math.max(0,e.clientY-cr.top-dragOffset.y);
+      const nodeEl=document.querySelector('.flow-node.selected'); if(!nodeEl) return;
+      nodeEl.style.left=x+'px'; nodeEl.style.top=y+'px';
+      const node=project.nodes.find(n=>n.id===nodeEl.dataset.nodeId); if(node){node.x=x; node.y=y;} updateConnections();
+    }
+    function stopDrag(){ isDragging=false; document.removeEventListener('mousemove',dragNode); document.removeEventListener('mouseup',stopDrag); }
+
+    function selectNode(e){
+      e.stopPropagation();
+      const nodeEl=e.target.closest('.flow-node');
+      document.querySelectorAll('.flow-node.selected').forEach(el=>el.classList.remove('selected'));
+      nodeEl.classList.add('selected');
+      selectedNode=project.nodes.find(n=>n.id===nodeEl.dataset.nodeId);
+      updateNodeProperties(); updateNodeList();
+    }
+
+    // ---------- Connect (correct options only) ----------
+    function handleConnectionClick(e){
+      e.stopPropagation(); if(currentTool!=='connect') return;
+      const nodeEl=e.target.closest('.flow-node'); const nodeId=nodeEl.dataset.nodeId;
+      const isOutput=e.target.classList.contains('output'); const isDisabled=e.target.classList.contains('disabled');
+      if(isDisabled) return;
+      if(isOutput && !connectingFrom){
+        const node=project.nodes.find(n=>n.id===nodeId);
+        if(node.type==='choice'){
+          const idx = prompt(`Connect which option? (correct options only)\n${node.options.map((o,i)=>`${i}: ${o.label} ${o.isCorrect?'[Correct]':''}`).join('\n')}`);
+          if(idx===null||idx==='') return;
+          const i=parseInt(idx);
+          if(isNaN(i) || i<0 || i>=node.options.length) return alert('Invalid index');
+          const opt=node.options[i];
+          if(!opt.isCorrect) return alert('Only CORRECT options connect forward. Mark it correct first.');
+          if(project.edges.find(e=>e.viaOptionId===opt.id)) return alert('That option already connects. Remove first.');
+          connectingFrom=nodeId; connectingViaOption=opt.id; e.target.style.background='#ff77c6';
+        } else {
+          alert('Connect from questions only. Videos route via cues.');
+        }
+      } else if(!isOutput && connectingFrom && connectingFrom!==nodeId){
+        const edge={id:generateId('edge'),fromNodeId:connectingFrom,toNodeId:nodeId,viaOptionId:connectingViaOption};
+        project.edges.push(edge);
+        document.querySelectorAll('.connection-point').forEach(p=>p.style.background='#7877c6');
+        connectingFrom=null; connectingViaOption=null;
+        updateConnections(); const fromNode=project.nodes.find(n=>n.id=edge.fromNodeId); if(fromNode) updateNodeElement(fromNode);
+      }
+    }
+
+    // ---------- Draw ALL connections ----------
+    function updateConnections(){
+      document.querySelectorAll('.connection-line,.connection-label').forEach(el=>el.remove());
+      const canvas=document.getElementById('flowCanvas');
+
+      // 1) Video cue → Question (purple dashed)
+      project.nodes.filter(n=>n.type==='video').forEach(v=>{
+        const vEl=document.querySelector(`[data-node-id="${v.id}"]`);
+        v.cuePoints.forEach(cp=>{
+          if(!cp.choiceNodeId) return;
+          const qEl=document.querySelector(`[data-node-id="${cp.choiceNodeId}"]`);
+          if(vEl&&qEl) drawConnection(vEl,qEl,{style:'purple', label:`Cue @ ${cp.tSeconds}s`});
+        });
+      });
+
+      // 2) Correct edges (green solid)
+      project.edges.forEach(edge=>{
+        const fromEl=document.querySelector(`[data-node-id="${edge.fromNodeId}"]`);
+        const toEl=document.querySelector(`[data-node-id="${edge.toNodeId}"]`);
+        if(fromEl&&toEl){
+          const choice=project.nodes.find(n=>n.id===edge.fromNodeId);
+          const opt=choice?.options?.find(o=>o.id===edge.viaOptionId);
+          drawConnection(fromEl,toEl,{style:'green', label: opt?`✔ ${opt.label}`:'✔'});
+        }
+      });
+
+      // 3) Incorrect → consequence (red solid) + 4) return to question (red dotted)
+      project.nodes.filter(n=>n.type==='choice').forEach(ch=>{
+        const chEl=document.querySelector(`[data-node-id="${ch.id}"]`);
+        ch.options.filter(o=>!o.isCorrect && o.consequenceVideoId).forEach(o=>{
+          const vEl=document.querySelector(`[data-node-id="${o.consequenceVideoId}"]`);
+          if(chEl&&vEl){
+            drawConnection(chEl,vEl,{style:'red', label:`✖ ${o.label}`});
+            // return line (from consequence back to this question)
+            drawConnection(vEl,chEl,{style:'red-dot', label:'return'});
+          }
+        });
+      });
+
+      function drawConnection(fromEl,toEl,{style,label}){
+        const fr=fromEl.getBoundingClientRect(), tr=toEl.getBoundingClientRect(), cr=canvas.getBoundingClientRect();
+        const fromX=fr.right-cr.left, fromY=fr.top+fr.height/2-cr.top, toX=tr.left-cr.left, toY=tr.top+tr.height/2-cr.top;
+        const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+        Object.assign(svg.style,{position:'absolute',inset:'0',pointerEvents:'none',zIndex:1}); svg.classList.add('connection-line');
+        const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+        const midX=(fromX+toX)/2, c1=fromX+(midX-fromX)*.5, c2=toX-(toX-midX)*.5;
+        path.setAttribute('d',`M ${fromX} ${fromY} C ${c1} ${fromY}, ${c2} ${toY}, ${toX} ${toY}`);
+        path.classList.add('connection-path');
+        if(style==='green') path.classList.add('green');
+        if(style==='red') path.classList.add('red');
+        if(style==='purple') path.classList.add('purple');
+        if(style==='red-dot') path.classList.add('red-dot');
+        svg.appendChild(path); canvas.appendChild(svg);
+        if(label){
+          const lbl=document.createElement('div'); lbl.className='connection-label'; lbl.textContent=label;
+          lbl.style.left=(midX-40)+'px'; lbl.style.top=(fromY-18)+'px'; canvas.appendChild(lbl);
+        }
+      }
+    }
+
+    function updateNodeElement(node){
+      const old=document.querySelector(`[data-node-id="${node.id}"]`);
+      if(!old) return; const canvas=document.getElementById('flowCanvas'); canvas.removeChild(old); createNodeElement(node);
+      if(selectedNode && selectedNode.id===node.id){ document.querySelector(`[data-node-id="${node.id}"]`).classList.add('selected'); }
+      updateConnections();
+    }
+
+    // ---------- Inspector ----------
+    function updateNodeProperties(){
+      const box=document.getElementById('node-properties');
+      if(!selectedNode){ box.innerHTML='<p style="opacity:.6;font-size:12px">Select a node to edit</p>'; return; }
+      let html=`<p style="font-size:10px;opacity:.6">ID: ${selectedNode.id}</p>`;
+      if(selectedNode.type==='video'){
+        html+=`
+        <label>Title</label>
+        <input value="${selectedNode.title}" onchange="updateNodeProperty('title',this.value)"/>
+        <label>Duration (sec)</label>
+        <input type="number" value="${selectedNode.duration}" min="1" onchange="updateNodeProperty('duration',parseInt(this.value))"/>
+        <label>Asset (MP4)</label>
+        <select onchange="updateNodeProperty('assetId',this.value)">
+          <option value="">Select MP4…</option>
+          ${project.videoAssets.map(a=>`<option value="${a.id}" ${selectedNode.assetId===a.id?'selected':''}>${a.filename} • ${fmtBytes(a.size)}</option>`).join('')}
+        </select>
+        <div class="property-group" style="background:rgba(255,193,7,.12);margin:10px 0">
+          <strong style="font-size:12px">Cues → Questions</strong>
+          ${selectedNode.cuePoints.map((cp,i)=>{
+            const linkOptions = project.nodes.filter(n=>n.type==='choice').map(n=>`<option value="${n.id}" ${cp.choiceNodeId===n.id?'selected':''}>${n.title}</option>`).join('');
+            return `
+            <div class="cue-item" style="display:flex;gap:8px;align-items:center;margin:6px 0">
+              <input type="number" value="${cp.tSeconds}" min="0" style="width:70px" onchange="updateCuePoint(${i},'tSeconds',parseFloat(this.value))"/>
+              <select style="flex:1" onchange="updateCuePoint(${i},'choiceNodeId',this.value)">
+                <option value="">Link to question…</option>${linkOptions}
+              </select>
+              <button class="tool-btn" onclick="removeCuePoint(${i})">✖</button>
+            </div>`;
+          }).join('')}
+          <button class="tool-btn" style="width:100%;margin-top:6px" onclick="addCuePoint()">+ Add Cue</button>
+          <button class="tool-btn" style="width:100%;margin-top:6px" onclick="createChoiceAtCue()">🎯 Create Question at Last Cue</button>
+        </div>`;
+      } else if(selectedNode.type==='choice'){
+        html+=`
+        <label>Title</label>
+        <input value="${selectedNode.title}" onchange="updateNodeProperty('title',this.value)"/>
+        <label>Question (long form)</label>
+        <textarea rows="4" onchange="updateNodeProperty('question',this.value)">${selectedNode.question}</textarea>
+        <div style="margin:8px 0">
+          <label>Attach JPEG(s) to this Question</label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+            <select id="image-attach-select" style="flex:1">
+              <option value="">Select JPEG…</option>
+              ${project.imageAssets.map(a=>`<option value="${a.id}">${a.filename} • ${fmtBytes(a.size)}</option>`).join('')}
+            </select>
+            <button class="tool-btn" onclick="attachSelectedImage()">Attach</button>
+          </div>
+          <div class="chips" id="attached-images">
+            ${selectedNode.images.map(id=>{
+              const img=project.imageAssets.find(a=>a.id===id);
+              if(!img) return '';
+              return `<span class="chip">🖼️ ${img.filename} <a href="#" onclick="removeAttachedImage('${id}');return false;" style="margin-left:6px;color:#ff9b9b">✖</a></span>`;
+            }).join('')}
+          </div>
+        </div>
+        <div style="margin-top:8px">
+          ${selectedNode.options.map((o,i)=>{
+            const edge=project.edges.find(e=>e.viaOptionId===o.id);
+            const target=edge?project.nodes.find(n=>n.id===edge.toNodeId):null;
+            const cons = o.consequenceVideoId ? (project.nodes.find(n=>n.id===o.consequenceVideoId)?.title || '(missing)') : '(none)';
+            return `
+            <div style="background:rgba(255,255,255,.05);padding:8px;border-radius:6px;margin:6px 0">
+              <input value="${o.label}" onchange="updateChoiceOption(${i},'label',this.value)"/>
+              <div class="inline-form" style="display:flex;gap:6px;margin-top:6px;align-items:center;flex-wrap:wrap">
+                <label style="display:flex;align-items:center;gap:6px"><input type="checkbox" ${o.isCorrect?'checked':''} onchange="updateChoiceOption(${i},'isCorrect',this.checked)"/> Correct</label>
+                <span class="tiny">Yaw</span><input type="number" step="1" value="${o.spatial.yaw}" style="width:80px" onchange="updateChoiceOption(${i},'yaw',parseFloat(this.value))" placeholder="Yaw"/>
+                <span class="tiny">Pitch</span><input type="number" step="1" value="${o.spatial.pitch}" style="width:80px" onchange="updateChoiceOption(${i},'pitch',parseFloat(this.value))" placeholder="Pitch"/>
+                <button class="tool-btn" onclick="removeChoiceOption(${i})">✖</button>
+              </div>
+              <div style="margin-top:6px">
+                <label>Consequence Video (for incorrect)</label>
+                <select onchange="updateChoiceOption(${i},'consequenceVideoId',this.value)">
+                  <option value="">— none —</option>
+                  ${project.nodes.filter(n=>n.type==='video').map(v=>`<option value="${v.id}" ${o.consequenceVideoId===v.id?'selected':''}>${v.title}</option>`).join('')}
+                </select>
+              </div>
+              <div style="font-size:11px;opacity:.85;margin-top:6px">
+                ${o.isCorrect?`✔ Proceeds to: ${target?target.title:'(not connected — use 🔗 Connect)'}`:`✖ Plays consequence: ${cons} then returns here`}
+              </div>
+            </div>`;
+          }).join('')}
+          <button class="tool-btn" style="width:100%;margin-top:6px" onclick="addChoiceOption()">+ Add Option</button>
+        </div>`;
+      } else {
+        html+=`
+        <label>Title</label>
+        <input value="${selectedNode.title}" onchange="updateNodeProperty('title',this.value)"/>
+        <label>Outcome Tag</label>
+        <input value="${selectedNode.outcomeTag||''}" onchange="updateNodeProperty('outcomeTag',this.value)"/>`;
+      }
+      box.innerHTML=html;
+    }
+
+    function attachSelectedImage(){
+      if(!selectedNode || selectedNode.type!=='choice') return;
+      const sel=document.getElementById('image-attach-select'); const id=sel.value;
+      if(!id) return;
+      if(!selectedNode.images.includes(id)) selectedNode.images.push(id);
+      updateNodeProperties(); updateNodeElement(selectedNode);
+    }
+    function removeAttachedImage(id){
+      if(!selectedNode || selectedNode.type!=='choice') return;
+      selectedNode.images = selectedNode.images.filter(x=>x!==id);
+      updateNodeProperties(); updateNodeElement(selectedNode);
+    }
+
+    function updateNodeProperty(prop,val){ if(!selectedNode) return; selectedNode[prop]=val; updateNodeElement(selectedNode); updateNodeList(); }
+    function addCuePoint(){
+      if(!selectedNode || selectedNode.type!=='video') return;
+      const t = Math.min(Math.max(0,(selectedNode.cuePoints.at(-1)?.tSeconds||0)+5), Math.max(1,selectedNode.duration-1));
+      selectedNode.cuePoints.push({id:generateId('cue'),tSeconds:t,choiceNodeId:null}); selectedNode.cuePoints.sort((a,b)=>a.tSeconds-b.tSeconds);
+      updateNodeProperties(); updateNodeElement(selectedNode);
+    }
+    function removeCuePoint(i){ if(!selectedNode||selectedNode.type!=='video')return; selectedNode.cuePoints.splice(i,1); updateNodeProperties(); updateNodeElement(selectedNode); }
+    function updateCuePoint(i,prop,val){ if(!selectedNode||selectedNode.type!=='video')return; const cp=selectedNode.cuePoints[i]; if(!cp) return; cp[prop]=(prop==='tSeconds'?Number(val):val)||null; if(prop==='tSeconds'){ if(cp.tSeconds<0) cp.tSeconds=0; if(cp.tSeconds>selectedNode.duration) cp.tSeconds=selectedNode.duration; selectedNode.cuePoints.sort((a,b)=>a.tSeconds-b.tSeconds); } updateNodeElement(selectedNode); if(prop==='choiceNodeId') updateNodeProperties(); }
+    function createChoiceAtCue(){
+      if(!selectedNode || selectedNode.type!=='video') return;
+      const t = Math.min( Math.max(5, selectedNode.duration-5), selectedNode.duration );
+      const choice = addChoiceNode(selectedNode.x+300,selectedNode.y,"New Question");
+      selectedNode.cuePoints.push({id:generateId('cue'),tSeconds:t,choiceNodeId:choice.id});
+      selectedNode.cuePoints.sort((a,b)=>a.tSeconds-b.tSeconds); updateNodeElement(selectedNode); updateNodeProperties(); updateDisplay();
+      alert(`Created question "${choice.title}" at ${t}s and linked it.`);
+    }
+    function updateChoiceOption(i,prop,val){
+      if(!selectedNode || !selectedNode.options?.[i]) return;
+      if(prop==='yaw'||prop==='pitch') selectedNode.options[i].spatial[prop]=val;
+      else if(prop==='isCorrect') selectedNode.options[i].isCorrect=!!val;
+      else if(prop==='consequenceVideoId') selectedNode.options[i].consequenceVideoId=val||null;
+      else selectedNode.options[i][prop]=val;
+      updateNodeElement(selectedNode); updateConnections(); updateNodeProperties();
+    }
+    function addChoiceOption(){ if(!selectedNode?.options) return; selectedNode.options.push({id:generateId('option'),label:'New Option',isCorrect:false,consequenceVideoId:null,spatial:{yaw:0,pitch:0}}); updateNodeProperties(); updateNodeElement(selectedNode); }
+    function removeChoiceOption(i){
+      if(!selectedNode?.options) return;
+      const optId=selectedNode.options[i].id;
+      project.edges = project.edges.filter(e=>e.viaOptionId!==optId);
+      selectedNode.options.splice(i,1); updateNodeProperties(); updateNodeElement(selectedNode); updateConnections();
+    }
+
+    // ---------- Lists & Selections ----------
+    function updateAllLists(){ updateNodeList(); updateStartNodeSelect(); updateAssetLists(); }
+    function updateNodeList(){
+      const box=document.getElementById('node-list');
+      box.innerHTML=project.nodes.map(n=>`
+        <div class="node-list-item ${selectedNode&&selectedNode.id===n.id?'selected':''}" onclick="selectNodeById('${n.id}')">
+          ${n.type==='video'?'🎥':n.type==='choice'?'❓':'🏁'} ${n.title}
+          ${project.startNodeId===n.id?'<span class="badge">START</span>':''}
+          <div style="font-size:10px;opacity:.6">${n.id.slice(0,12)}…</div>
+        </div>`).join('');
+    }
+    function selectNodeById(id){
+      const el=document.querySelector(`[data-node-id="${id}"]`); if(el) el.click();
+    }
+    function updateStartNodeSelect(){
+      const sel=document.getElementById('start-node-select');
+      sel.innerHTML='<option value="">Select start node…</option>'+project.nodes.map(n=>`<option value="${n.id}" ${project.startNodeId===n.id?'selected':''}>${n.title} ${n.type==='video'?'(🎥)':''}</option>`).join('');
+      project.nodes.forEach(updateNodeElement);
+    }
+    function updateStartNode(id){ project.startNodeId = id||null; updateStartNodeSelect(); }
+    function updateProjectTitle(t){ project.title=t; }
+
+    // ---------- Assets ----------
+    function handleVideoFiles(fileList){
+      const files=[...fileList];
+      let added=0, skipped=0;
+      files.forEach(file=>{
+        if(file.type!=='video/mp4' && !file.name.toLowerCase().endsWith('.mp4')){ skipped++; return; }
+        const safe=sanitizeFilename(file.name);
+        const filename = ensureUniqueFilename(safe, 'video');
+        if(project.videoAssets.find(a=>a.filename===filename && a.size===file.size)){ skipped++; return; }
+        const objURL = URL.createObjectURL(file);
+        project.videoAssets.push({id:generateId('assetv'), filename, mime:'video/mp4', size:file.size, file, objectURL:objURL});
+        added++;
+      });
+      updateAssetLists();
+      if(added||skipped) alert(`Videos added: ${added}${skipped?` | skipped: ${skipped}`:''}`);
+    }
+    function handleImageFiles(fileList){
+      const files=[...fileList];
+      let added=0, skipped=0;
+      files.forEach(file=>{
+        const okType = file.type==='image/jpeg' || /\.jpe?g$/i.test(file.name);
+        if(!okType){ skipped++; return; }
+        const base = sanitizeFilename(file.name).replace(/\.[^.]+$/,'') + '.jpg';
+        const filename = ensureUniqueFilename(base, 'image');
+        if(project.imageAssets.find(a=>a.filename===filename && a.size===file.size)){ skipped++; return; }
+        const objURL = URL.createObjectURL(file);
+        project.imageAssets.push({id:generateId('asseti'), filename, mime:'image/jpeg', size:file.size, file, objectURL:objURL});
+        added++;
+      });
+      updateAssetLists();
+      if(added||skipped) alert(`JPEGs added: ${added}${skipped?` | skipped: ${skipped}`:''}`);
+    }
+    function ensureUniqueFilename(base, kind){
+      let name=base, i=1, arr = kind==='video'?project.videoAssets:project.imageAssets;
+      while(arr.some(a=>a.filename===name)){
+        const dot=name.lastIndexOf('.');
+        const stem = dot>0?name.slice(0,dot):name;
+        const ext = dot>0?name.slice(dot):'';
+        name = `${stem}_${i}${ext}`; i++;
+      }
+      return name;
+    }
+
+    function updateAssetLists(){
+      const vbox=document.getElementById('asset-list-video');
+      const ibox=document.getElementById('asset-list-image');
+      if(!project.videoAssets.length){ vbox.innerHTML='<div style="opacity:.7;font-size:12px">No MP4s added yet.</div>'; }
+      else vbox.innerHTML=project.videoAssets.map(a=>`
+        <div class="asset-row"><div>${a.filename}</div><div>${fmtBytes(a.size)}</div></div>`).join('');
+      if(!project.imageAssets.length){ ibox.innerHTML='<div style="opacity:.7;font-size:12px">No JPEGs added yet.</div>'; }
+      else ibox.innerHTML=project.imageAssets.map(a=>`
+        <div class="asset-row"><div>${a.filename}</div><div>${fmtBytes(a.size)}</div></div>`).join('');
+    }
+
+    // ---------- Validation ----------
+    function validateProject(){
+      const errors=[];
+      if(!project.startNodeId){
+        errors.push({type:'missing_start',message:'No start node selected',action:'Choose a start node in Project'});
+      } else {
+        const sn = project.nodes.find(n=>n.id===project.startNodeId);
+        if(!sn) errors.push({type:'invalid_start',message:'Start node does not exist',action:'Select a valid start node'});
+        else if(sn.type!=='video') errors.push({type:'start_not_video',message:'Start node must be a Video node',action:'Set start node to a 🎥 Video'});
+      }
+
+      // Reachability (include consequences)
+      if(project.startNodeId){
+        const reachable=new Set(), q=[project.startNodeId];
+        while(q.length){
+          const id=q.shift(); if(reachable.has(id)) continue; reachable.add(id);
+          project.edges.filter(e=>e.fromNodeId===id).forEach(e=>{ if(!reachable.has(e.toNodeId)) q.push(e.toNodeId); });
+          const node=project.nodes.find(n=>n.id===id);
+          if(node?.type==='video') node.cuePoints.forEach(c=>{ if(c.choiceNodeId && !reachable.has(c.choiceNodeId)) q.push(c.choiceNodeId); });
+          if(node?.type==='choice'){
+            node.options.forEach(o=>{
+              if(!o.isCorrect && o.consequenceVideoId && !reachable.has(o.consequenceVideoId)) q.push(o.consequenceVideoId);
+            });
+          }
+        }
+        project.nodes.forEach(n=>{ if(!reachable.has(n.id)) errors.push({type:'unreachable',message:`Node "${n.title}" is unreachable from start`,nodeId:n.id,action:'Connect it into the flow'}); });
+      }
+
+      // Video checks
+      project.nodes.filter(n=>n.type==='video').forEach(n=>{
+        if(!n.cuePoints.length) errors.push({type:'video_no_cues',message:`Video "${n.title}" has no cue points`,nodeId:n.id,action:'Add and link cues'});
+        n.cuePoints.forEach(c=>{
+          if(c.tSeconds>n.duration) errors.push({type:'cue_after_duration',message:`Cue at ${c.tSeconds}s exceeds duration ${n.duration}s in "${n.title}"`,nodeId:n.id,action:'Adjust cue time or duration'});
+          if(c.choiceNodeId){
+            const ok=project.nodes.some(nn=>nn.id===c.choiceNodeId && nn.type==='choice');
+            if(!ok) errors.push({type:'cue_bad_choice',message:`Cue in "${n.title}" links to missing question`,nodeId:n.id,action:'Relink to a valid question'});
+          } else {
+            errors.push({type:'cue_unlinked',message:`Cue at ${c.tSeconds}s in "${n.title}" not linked to a question`,nodeId:n.id,action:'Link this cue'});
+          }
+        });
+        if(n.assetId===null) errors.push({type:'missing_asset',message:`Video "${n.title}" has no MP4 assigned`,nodeId:n.id,action:'Assign an asset'});
+        else {
+          const a=project.videoAssets.find(a=>a.id===n.assetId);
+          if(!a) errors.push({type:'missing_asset_ref',message:`Assigned asset not found for "${n.title}"`,nodeId:n.id,action:'Reassign a valid asset'});
+          else if(a.mime!=='video/mp4') errors.push({type:'wrong_mime',message:`Asset for "${n.title}" is not video/mp4`,nodeId:n.id,action:'Use MP4'});
+        }
+      });
+
+      // Choice checks
+      project.nodes.filter(n=>n.type==='choice').forEach(n=>{
+        const correctOpts = n.options.filter(o=>o.isCorrect);
+        if(correctOpts.length===0) errors.push({type:'no_correct',message:`"${n.title}" has no correct option`,nodeId:n.id,action:'Mark at least one option as Correct and connect it'});
+        correctOpts.forEach(o=>{
+          const out=project.edges.filter(e=>e.viaOptionId===o.id);
+          if(out.length===0) errors.push({type:'unmapped_correct',message:`Correct option "${o.label}" in "${n.title}" has no connection`,nodeId:n.id,action:'Connect it to the next node'});
+          if(out.length>1) errors.push({type:'multi_option',message:`Correct option "${o.label}" in "${n.title}" connects to multiple nodes`,nodeId:n.id,action:'Keep only one connection'});
+        });
+        n.options.filter(o=>!o.isCorrect).forEach(o=>{
+          if(!o.consequenceVideoId) errors.push({type:'no_consequence',message:`Incorrect option "${o.label}" in "${n.title}" has no consequence video`,nodeId:n.id,action:'Select a consequence video'});
+          else{
+            const v=project.nodes.find(nn=>nn.id===o.consequenceVideoId);
+            if(!v || v.type!=='video') errors.push({type:'bad_consequence',message:`Consequence video missing/invalid for "${o.label}" in "${n.title}"`,nodeId:n.id,action:'Pick a valid 🎥 Video node'});
+          }
+        });
+      });
+
+      // Assets must have blobs and unique names
+      const names=new Set();
+      [...project.videoAssets, ...project.imageAssets].forEach(a=>{
+        if(names.has(a.filename)) errors.push({type:'dup_filename',message:`Duplicate asset filename "${a.filename}"`,action:'Rename or remove duplicate'});
+        names.add(a.filename);
+        if(!a.file) errors.push({type:'no_blob',message:`Asset "${a.filename}" has no file data (blob)`,action:'Re-add the file'});
+      });
+
+      return errors;
+    }
+
+    function showValidationErrors(errors){
+      const modal=document.getElementById('validationModal');
+      const box=document.getElementById('validation-errors');
+      box.innerHTML = errors.map(e=>`
+        <div class="validation-error">
+          <strong>${e.message}</strong>
+          <div style="margin-top:6px;display:flex;gap:8px;align-items:center">
+            <em>${e.action||''}</em>
+            ${e.nodeId?`<button class="tool-btn" onclick="goToNode('${e.nodeId}'); closeValidationModal()">Go to Node</button>`:''}
+          </div>
+        </div>`).join('');
+      modal.style.display='flex';
+    }
+    function closeValidationModal(){ document.getElementById('validationModal').style.display='none'; }
+    function goToNode(id){ selectNodeById(id); const el=document.querySelector(`[data-node-id="${id}"]`); if(el) el.scrollIntoView({behavior:'smooth',block:'center',inline:'center'}); }
+
+    // ---------- Save / Load ----------
+    function saveProject(){
+      const safeVideos = project.videoAssets.map(a=>({id:a.id,filename:a.filename,mime:a.mime,size:a.size}));
+      const safeImages = project.imageAssets.map(a=>({id:a.id,filename:a.filename,mime:a.mime,size:a.size}));
+      const toSave = JSON.stringify({...project, videoAssets:safeVideos, imageAssets:safeImages}, null, 2);
+      const blob=new Blob([toSave],{type:'application/json'});
+      const url=URL.createObjectURL(blob); const a=document.createElement('a');
+      a.href=url; a.download=`${project.title.replace(/[^a-z0-9]/gi,'_')}.flow`; a.click();
+      localStorage.setItem('scenario_project', toSave);
+      alert('Project saved. Note: files themselves are not embedded in .flow.');
+    }
+    function loadProject(){ document.getElementById('project-loader').click(); }
+    function handleProjectLoad(ev){
+      const file=ev.target.files[0]; if(!file) return;
+      const rdr=new FileReader();
+      rdr.onload=()=>{
+        try{
+          const loaded=JSON.parse(rdr.result);
+          if(!loaded.nodes||!loaded.edges||!loaded.videoAssets||!loaded.imageAssets) throw new Error('Invalid .flow format');
+          document.querySelectorAll('.flow-node').forEach(el=>el.remove());
+          const newVideos = loaded.videoAssets.map(a=>{
+            const existing=project.videoAssets.find(x=>x.filename===a.filename && x.size===a.size);
+            return existing ? existing : {...a, file:null, objectURL:null};
+          });
+          const newImages = loaded.imageAssets.map(a=>{
+            const existing=project.imageAssets.find(x=>x.filename===a.filename && x.size===a.size);
+            return existing ? existing : {...a, file:null, objectURL:null};
+          });
+          project={...loaded, videoAssets:newVideos, imageAssets:newImages};
+          project.nodes.forEach(n=>createNodeElement(n));
+          document.getElementById('project-title').value=project.title;
+          selectedNode=null; updateDisplay(); updateNodeProperties();
+          alert(`Loaded "${project.title}". Re-add files if any show as missing.`);
+        }catch(err){ alert('Load failed: '+err.message); }
+      };
+      rdr.readAsText(file);
+    }
+
+    // ---------- Export (ZIP with videos + JPEGs) ----------
+    async function validateAndExport(){
+      const errs=validateProject();
+      if(errs.length){ showValidationErrors(errs); return; }
+      await exportProjectZip();
+    }
+
+    async function exportProjectZip(){
+      const progressModal=document.getElementById('progressModal');
+      const progressFill=document.getElementById('progressFill');
+      const progressText=document.getElementById('progressText');
+      progressFill.style.width='0%'; progressText.textContent='Starting…'; progressModal.style.display='flex';
+
+      try{
+        const zip=new JSZip();
+
+        // Normalize nodes for export (no objectURLs)
+        const exportNodes = project.nodes.map(n=>{
+          if(n.type==='choice'){
+            return {
+              ...n,
+              options: n.options.map(o=>({
+                id:o.id,
+                label:o.label,
+                isCorrect: !!o.isCorrect,
+                consequenceVideoId: o.isCorrect ? null : (o.consequenceVideoId || null),
+                spatial: o.spatial
+              })),
+              images: n.images.slice() // assetIds
+            };
+          }
+          return n;
+        });
+
+        const manifest={
+          schemaVersion: project.schemaVersion,
+          scenarioId: project.scenarioId,
+          title: project.title,
+          startNodeId: project.startNodeId,
+          // Player semantics:
+          // - Video.cuePoints[].choiceNodeId → pause & show that Question
+          // - Question.options[isCorrect=true] → follow edges[] where viaOptionId == option.id
+          // - Question.options[isCorrect=false] → play consequenceVideoId to end, then return to same Question
+          // - Question.images[] → array of JPEG assetIds to display in-360 during the question
+          nodes: exportNodes,
+          edges: project.edges,
+          videoAssets: project.videoAssets.map(a=>({id:a.id,filename:a.filename,mime:a.mime,size:a.size})),
+          imageAssets: project.imageAssets.map(a=>({id:a.id,filename:a.filename,mime:a.mime,size:a.size})),
+          buildMeta:{ts:new Date().toISOString(), app:'scenario-builder@2.1'}
+        };
+
+        zip.file('manifest.json', JSON.stringify(manifest,null,2));
+
+        // Assets (STORE)
+        const assetsFolder=zip.folder('assets');
+        let idx=0, total=project.videoAssets.length+project.imageAssets.length;
+
+        for(const a of project.videoAssets){
+          if(!a.file) throw new Error(`Missing file for "${a.filename}".`);
+          assetsFolder.file(a.filename, a.file, {binary:true,compression:'STORE'});
+          idx++; const pct = Math.round((idx/Math.max(1,total))*70);
+          progressFill.style.width=pct+'%'; progressText.textContent=`Staging assets ${idx}/${total}…`;
+          await new Promise(r=>setTimeout(r,0));
+        }
+        for(const a of project.imageAssets){
+          if(!a.file) throw new Error(`Missing file for "${a.filename}".`);
+          assetsFolder.file(a.filename, a.file, {binary:true,compression:'STORE'});
+          idx++; const pct = Math.round((idx/Math.max(1,total))*70);
+          progressFill.style.width=pct+'%'; progressText.textContent=`Staging assets ${idx}/${total}…`;
+          await new Promise(r=>setTimeout(r,0));
+        }
+
+        progressText.textContent='Packaging…';
+        const blob=await zip.generateAsync({type:'blob', compression:'STORE'}, (m)=>{
+          const pct = 70 + Math.round((m.percent||0)*0.3);
+          progressFill.style.width=pct+'%'; progressText.textContent=`Packaging… ${pct}%`;
+        });
+
+        const url=URL.createObjectURL(blob); const a=document.createElement('a');
+        a.href=url; a.download=`${project.title.replace(/[^a-z0-9]/gi,'_')}_scenario.zip`; a.click();
+        document.getElementById('export-hint').textContent='✅ Exported ZIP with manifest.json (branching, consequences, author JPEGs) and assets/';
+      }catch(err){
+        alert('Export failed: '+err.message);
+      }finally{
+        progressFill.style.width='100%'; progressText.textContent='Done';
+        setTimeout(()=>{ document.getElementById('progressModal').style.display='none'; }, 500);
+      }
+    }
+
+    function debugProject(){
+      console.log('Project', project);
+      const summary={ nodes:project.nodes.length, edges:project.edges.length, videos:project.videoAssets.length, images:project.imageAssets.length, startNode:project.startNodeId, errors:validateProject().length };
+      console.log('Summary', summary);
+      alert(`Nodes: ${summary.nodes} | Edges: ${summary.edges} | Videos: ${summary.videos} | Images: ${summary.images} | Errors: ${summary.errors}`);
+    }
+
+    function updateDisplay(){ updateConnections(); updateNodeList(); updateStartNodeSelect(); updateAssetLists(); }
+
+    // ---------- Player Preview (author images + branching) ----------
+    let playerState = {
+      currentNodeId:null,
+      fromVideoId:null,
+      cueIndex:0,
+      awaitingChoice:false,
+      tickHandle:null
+    };
+
+    function openPlayer(){
+      const errs=validateProject();
+      if(errs.length){ showValidationErrors(errs); return; }
+      const start=project.nodes.find(n=>n.id===project.startNodeId);
+      if(!start || start.type!=='video'){ alert('Start node must be a Video.'); return; }
+      document.getElementById('playerModal').style.display='flex';
+      startPlaybackAtNode(start.id);
+    }
+    function closePlayer(){
+      const v=document.getElementById('playerVideo'); v.pause(); v.src=''; v.removeAttribute('src');
+      const ov=document.getElementById('choiceOverlay'); ov.innerHTML=''; ov.style.display='none';
+      document.getElementById('playerModal').style.display='none';
+      clearInterval(playerState.tickHandle);
+      playerState={currentNodeId:null,fromVideoId:null,cueIndex:0,awaitingChoice:false,tickHandle:null};
+    }
+
+    function startPlaybackAtNode(nodeId, preserveCueIdx=false){
+      const node=project.nodes.find(n=>n.id===nodeId);
+      document.getElementById('playerTitle').textContent = `Player — ${node.title}`;
+      const info=document.getElementById('playerInfo');
+      const video=document.getElementById('playerVideo');
+      const overlay=document.getElementById('choiceOverlay');
+      overlay.style.display='none'; overlay.innerHTML='';
+      clearInterval(playerState.tickHandle);
+      if(!preserveCueIdx) playerState.cueIndex=0;
+      playerState.currentNodeId=nodeId;
+      playerState.awaitingChoice=false;
+
+      if(node.type==='video'){
+        const asset=project.videoAssets.find(a=>a.id===node.assetId);
+        if(!asset||!asset.objectURL){ info.textContent='(Missing MP4 file — re-add in Assets)'; video.removeAttribute('src'); return; }
+        video.src = asset.objectURL; video.currentTime=0; video.play().catch(()=>{});
+        info.textContent = `Video ${asset.filename} • ${fmtBytes(asset.size)} • duration (authored): ${node.duration}s`;
+
+        playerState.tickHandle = setInterval(()=>{
+          if(playerState.awaitingChoice) return;
+          const t=video.currentTime||0;
+          const cues = node.cuePoints.slice().sort((a,b)=>a.tSeconds-b.tSeconds);
+          const nextCue = cues[playerState.cueIndex];
+          if(nextCue && t >= nextCue.tSeconds - 0.25){
+            video.pause();
+            playerState.fromVideoId = node.id;
+            presentChoice(nextCue.choiceNodeId);
+            playerState.awaitingChoice=true;
+          }
+        }, 120);
+      } else if(node.type==='choice'){
+        presentChoice(nodeId);
+      } else if(node.type==='end'){
+        video.removeAttribute('src');
+        info.textContent = `Reached END: ${node.outcomeTag||'completed'}`;
+      }
+    }
+
+    function presentChoice(choiceNodeId){
+      const choice = project.nodes.find(n=>n.id===choiceNodeId && n.type==='choice');
+      const overlay=document.getElementById('choiceOverlay'); overlay.innerHTML='';
+      const video=document.getElementById('playerVideo');
+      const info=document.getElementById('playerInfo');
+
+      if(!choice){ overlay.innerHTML='<div style="padding:8px;background:rgba(244,67,54,.25);border-radius:8px">Missing question node</div>'; overlay.style.display='block'; return; }
+
+      const h = document.createElement('div'); h.textContent = choice.question; h.style.fontWeight='600'; h.style.marginBottom='8px'; overlay.appendChild(h);
+
+      // Show author-attached images
+      if(choice.images?.length){
+        const row=document.createElement('div'); row.className='qa-images';
+        choice.images.forEach(id=>{
+          const imgAsset=project.imageAssets.find(a=>a.id===id);
+          if(imgAsset?.objectURL){ const im=document.createElement('img'); im.src=imgAsset.objectURL; row.appendChild(im); }
+        });
+        overlay.appendChild(row);
+      }
+
+      // Options
+      choice.options.forEach(opt=>{
+        const btn=document.createElement('div'); btn.className='choice-option'; btn.textContent=opt.label + (opt.isCorrect?' (correct path)':'');
+        btn.onclick=()=>{
+          if(opt.isCorrect){
+            const edge = project.edges.find(e=>e.fromNodeId===choice.id && e.viaOptionId===opt.id);
+            if(!edge){ alert('Correct option has no connection.'); return; }
+            overlay.style.display='none'; overlay.innerHTML='';
+            playerState.awaitingChoice=false;
+            playerState.cueIndex++; // advance to next cue on the source video
+            startPlaybackAtNode(edge.toNodeId);
+          } else {
+            const consVideoNode = project.nodes.find(n=>n.id===opt.consequenceVideoId);
+            if(!consVideoNode){ alert('This incorrect option has no consequence video set.'); return; }
+            const asset=project.videoAssets.find(a=>a.id===consVideoNode.assetId);
+            if(!asset||!asset.objectURL){ alert('Consequence video asset missing.'); return; }
+            overlay.style.display='none';
+            playerState.awaitingChoice=false;
+            info.textContent = `Consequence: ${consVideoNode.title}`;
+            video.src = asset.objectURL; video.currentTime=0;
+            video.onended = ()=>{
+              // return to same question; do not advance cueIndex
+              startPlaybackAtNode(choice.id, true);
+            };
+            video.play().catch(()=>{});
+          }
+        };
+        overlay.appendChild(btn);
+      });
+      overlay.style.display='block';
+    }
+  </script>
+</body>
+</html>
